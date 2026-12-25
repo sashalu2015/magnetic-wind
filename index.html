@@ -17,6 +17,7 @@
 </head>
 <body>
   <canvas id="c"></canvas>
+  <audio id="bg" src="./Хто%20ти%20така.mp3" loop preload="auto"></audio>
   <div class="hud">
     <div class="box">Бали: <strong id="sc">0</strong> · Рекорд: <strong id="rec">0</strong></div>
     <div class="box">Рівень <strong id="lvl">1</strong>: <strong id="cnt">0/12</strong></div>
@@ -30,6 +31,8 @@
   </div>
   <script>
     const c = document.getElementById('c'), ctx = c.getContext('2d');
+    const bg = document.getElementById('bg');
+    bg.volume = 0.25;
     let w = c.width = innerWidth, h = c.height = innerHeight;
     addEventListener('resize', () => { w = c.width = innerWidth; h = c.height = innerHeight; });
 
@@ -38,13 +41,17 @@
       neon: ['#00d2d3', '#a29bfe', '#ff6b81', '#7ef9ff'],
       cosmos: ['#74b9ff', '#fdcb6e', '#ffffff', '#81ecec']
     };
-    let theme = 'lava', manualHeart = false, hold = 0, soundOn = true, audioCtx = null;
+    let theme = 'lava', manualHeart = false, hold = 0, soundOn = true, audioCtx = null, mp3Ok = false;
     let score = 0, record = 0, level = 1, collected = 0, target = 12;
     try { record = parseInt(localStorage.getItem('mw_record') || '0', 10) || 0; } catch (_) {}
     document.getElementById('rec').textContent = record;
 
+    bg.addEventListener('playing', () => { mp3Ok = true; document.getElementById('sb').textContent = '🎵 MP3'; });
+    bg.addEventListener('error', () => { mp3Ok = false; });
+
     function initAudio() {
       if (!soundOn) return;
+      bg.play().catch(() => {});
       if (!audioCtx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
@@ -63,8 +70,14 @@
     function toggleHeart() { manualHeart = !manualHeart; document.getElementById('hb').classList.toggle('on', manualHeart); }
     function toggleAudio() {
       soundOn = !soundOn;
-      document.getElementById('sb').textContent = soundOn ? '🔊 Звук' : '🔇 Тиша';
-      if (soundOn) beep(440, 0.12);
+      if (soundOn) {
+        initAudio();
+        document.getElementById('sb').textContent = mp3Ok ? '🎵 MP3' : '🔊 Звук';
+        beep(440, 0.12);
+      } else {
+        bg.pause();
+        document.getElementById('sb').textContent = '🔇 Тиша';
+      }
     }
 
     const pts = Array.from({ length: 240 }, (_, i) => {
