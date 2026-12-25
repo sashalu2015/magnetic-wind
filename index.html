@@ -30,11 +30,18 @@
     <button id="sb" onclick="toggleAudio()">🔊 Звук</button>
   </div>
   <script>
-    const c = document.getElementById('c'), ctx = c.getContext('2d');
+    const c = document.getElementById('c');
+    const ctx = c.getContext('2d');
     const bg = document.getElementById('bg');
     bg.volume = 0.25;
-    let w = c.width = innerWidth, h = c.height = innerHeight;
-    addEventListener('resize', () => { w = c.width = innerWidth; h = c.height = innerHeight; });
+
+    let w = 1, h = 1;
+    function resize() {
+      w = c.width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 360);
+      h = c.height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 640);
+    }
+    resize();
+    window.addEventListener('resize', resize);
 
     const palettes = {
       lava: ['#ffbe76', '#ff7979', '#ffd32a', '#ffeaa7'],
@@ -69,7 +76,10 @@
       o.connect(g); g.connect(audioCtx.destination);
       o.start(); o.stop(audioCtx.currentTime + d);
     }
-    function toggleHeart() { manualHeart = !manualHeart; document.getElementById('hb').classList.toggle('on', manualHeart); }
+    function toggleHeart() {
+      manualHeart = !manualHeart;
+      document.getElementById('hb').classList.toggle('on', manualHeart);
+    }
     function toggleAudio() {
       soundOn = !soundOn;
       if (soundOn) {
@@ -115,22 +125,12 @@
     function move(x, y) { if (ptr.down) { ptr.x = x; ptr.y = y; } }
     function up() { ptr.down = false; hold = 0; }
 
-    c.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      c.setPointerCapture?.(e.pointerId);
-      down(e.clientX, e.clientY);
-    }, { passive: false });
-    c.addEventListener('pointermove', e => {
-      if (!ptr.down) return;
-      move(e.clientX, e.clientY);
-    });
-    const release = () => up();
-    c.addEventListener('pointerup', release);
-    c.addEventListener('pointercancel', release);
-    addEventListener('pointerup', release);
-    addEventListener('pointercancel', release);
+    c.addEventListener('pointerdown', e => down(e.clientX, e.clientY));
+    window.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
 
-    let frame = 0;
+    let frame = 0, rafId = 0, running = false;
     function loop() {
       frame++;
       ctx.fillStyle = 'rgba(7,9,18,0.25)';
@@ -210,8 +210,7 @@
         ctx.globalAlpha = 1;
 
         if (o.hp <= 0) {
-          const next = makePlanet(i + level);
-          orbs[i] = next;
+          orbs[i] = makePlanet(i + level);
           collected++; score += 100; beep(520, 0.12);
           if (score > record) { record = score; try { localStorage.setItem('mw_record', record); } catch (_) {} }
           if (collected >= target) { collected = 0; level++; target += 4; beep(780, 0.25); }
@@ -221,9 +220,23 @@
           document.getElementById('cnt').textContent = `${collected}/${target}`;
         }
       }
-      requestAnimationFrame(loop);
+      rafId = requestAnimationFrame(loop);
     }
-    loop();
+
+    function startLoop() {
+      if (running) return;
+      running = true;
+      rafId = requestAnimationFrame(loop);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        cancelAnimationFrame(rafId);
+        running = false;
+      } else {
+        startLoop();
+      }
+    });
+    startLoop();
   </script>
 </body>
 </html>
