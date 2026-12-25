@@ -6,13 +6,13 @@
   <title>Магнітний Вітер</title>
   <meta name="theme-color" content="#070912" />
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
       overflow: hidden; background: #070912; color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; z-index: 1; }
     .hud {
       position: fixed; top: 14px; left: 14px; right: 14px;
       display: flex; justify-content: space-between; gap: 10px;
@@ -37,14 +37,19 @@
     button.on { border-color: #ff6b81; color: #ff6b81; box-shadow: 0 0 12px rgba(255, 107, 129, 0.35); }
     .hint {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      color: rgba(255, 255, 255, 0.5); font-size: 14px; text-align: center;
-      pointer-events: none; transition: opacity 0.4s ease; padding: 0 20px;
+      color: rgba(255, 255, 255, 0.55); font-size: 14px; text-align: center;
+      pointer-events: none; transition: opacity 0.4s ease; padding: 0 20px; z-index: 5;
+    }
+    .dbg {
+      position: fixed; top: 72px; left: 14px; z-index: 10;
+      font-size: 11px; color: rgba(154, 167, 199, 0.85); pointer-events: none;
     }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
-  <audio id="bg" loop preload="auto"></audio>
+  <audio id="bg" src="./Хто ти така.mp3" loop preload="metadata"></audio>
+  <div class="dbg" id="dbg">старт...</div>
   <div class="hint" id="hint">Торкнись екрана — піде трек і вихор. Тримай довго для серця ❤️</div>
 
   <div class="hud">
@@ -53,34 +58,33 @@
   </div>
 
   <div class="bar">
-    <button id="tLava" class="active" onclick="setTheme('lava')">🔥 Лава</button>
-    <button id="tNeon" onclick="setTheme('neon')">✨ Неон</button>
-    <button id="tCosmos" onclick="setTheme('cosmos')">🌌 Космос</button>
-    <button id="hb" onclick="toggleHeart()">❤️ Серце</button>
-    <button id="sb" onclick="toggleAudio()">🔊 Звук</button>
+    <button id="tLava" class="active" type="button" onclick="setTheme('lava')">🔥 Лава</button>
+    <button id="tNeon" type="button" onclick="setTheme('neon')">✨ Неон</button>
+    <button id="tCosmos" type="button" onclick="setTheme('cosmos')">🌌 Космос</button>
+    <button id="hb" type="button" onclick="toggleHeart()">❤️ Серце</button>
+    <button id="sb" type="button" onclick="toggleAudio()">🔊 Звук</button>
   </div>
 
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(regs => {
-        regs.forEach(r => r.unregister());
-      }).catch(() => {});
-    }
-
     const c = document.getElementById('c');
     const ctx = c.getContext('2d');
     const bg = document.getElementById('bg');
     const hint = document.getElementById('hint');
+    const dbg = document.getElementById('dbg');
     const sb = document.getElementById('sb');
     const hb = document.getElementById('hb');
 
-    bg.src = encodeURI('./Хто ти така.mp3') + '?v=' + Date.now();
     bg.volume = 0.28;
 
-    let w = 1, h = 1;
+    let w = 360, h = 640;
     function resize() {
-      w = c.width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 360);
-      h = c.height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 640);
+      const rect = c.getBoundingClientRect();
+      w = Math.max(1, Math.round(rect.width || window.innerWidth || 360));
+      h = Math.max(1, Math.round(rect.height || window.innerHeight || 640));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     resize();
     window.addEventListener('resize', resize);
@@ -114,28 +118,35 @@
 
     function initAudio() {
       if (!soundOn) return;
-      bg.play().catch(() => {});
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-      }
+      try {
+        const p = bg.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
     }
 
     function beep(f, d = 0.08, v = 0.05) {
       if (!soundOn) return;
       initAudio();
       if (!audioCtx || audioCtx.state !== 'running') return;
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.frequency.value = f;
-      g.gain.value = v;
-      o.connect(g);
-      g.connect(audioCtx.destination);
-      o.start();
-      o.stop(audioCtx.currentTime + d);
+      try {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.value = f;
+        g.gain.value = v;
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + d);
+      } catch (_) {}
     }
 
     function setTheme(t) {
@@ -160,7 +171,7 @@
         sb.textContent = mp3Ok ? '🎵 MP3' : '🔊 Звук';
         beep(523.25, 0.12);
       } else {
-        bg.pause();
+        try { bg.pause(); } catch (_) {}
         sb.textContent = '🔇 Тиша';
       }
     }
@@ -170,8 +181,8 @@
       return {
         x: Math.random() * w,
         y: Math.random() * h,
-        vx: (Math.random() - 0.5) * 2,
-        vy: (Math.random() - 0.5) * 2,
+        vx: (Math.random() - 0.5) * 2.5,
+        vy: (Math.random() - 0.5) * 2.5,
         hx: 16 * Math.pow(Math.sin(t), 3),
         hy: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)),
         ci: i % 4
@@ -182,13 +193,13 @@
 
     function makePlanet(idx) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 0.55 + Math.random() * 0.75 + level * 0.08;
+      const speed = 0.6 + Math.random() * 0.8 + level * 0.08;
       return {
-        x: 80 + Math.random() * Math.max(60, w - 160),
+        x: 70 + Math.random() * Math.max(60, w - 140),
         y: 120 + Math.random() * Math.max(60, h - 220),
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        r: 14 + (idx % 3) * 4,
+        r: 15 + (idx % 3) * 4,
         hp: 100,
         color: planetColors[idx % planetColors.length],
         phase: Math.random() * Math.PI * 2
@@ -216,147 +227,163 @@
       hold = 0;
     }
 
-    c.addEventListener('pointerdown', e => down(e.clientX, e.clientY));
-    window.addEventListener('pointermove', e => move(e.clientX, e.clientY));
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-
-    let frame = 0, rafId = 0, running = false;
-
-    function loop() {
-      frame++;
-      ctx.fillStyle = 'rgba(7, 9, 18, 0.24)';
-      ctx.fillRect(0, 0, w, h);
-
-      if (ptr.down) hold++;
-      const heart = manualHeart || (ptr.down && hold > 35);
-      hb.classList.toggle('on', heart);
-
-      const pal = palettes[theme];
-      const s = Math.min(w, h) / 96;
-      const cx = ptr.down ? ptr.x : w / 2;
-      const cy = ptr.down ? ptr.y : h / 2;
-
-      if (ptr.down) {
-        ctx.strokeStyle = heart ? '#ff6b81' : 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(ptr.x, ptr.y, heart ? 26 : 16, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      for (const p of pts) {
-        if (heart) {
-          const beat = 1 + Math.sin(frame * 0.12) * 0.06;
-          const tx = cx + p.hx * s * beat;
-          const ty = cy + p.hy * s * beat;
-          p.vx = (p.vx + (tx - p.x) * 0.065) * 0.82;
-          p.vy = (p.vy + (ty - p.y) * 0.065) * 0.82;
-        } else if (ptr.down) {
-          const dx = ptr.x - p.x, dy = ptr.y - p.y, d = Math.hypot(dx, dy) || 1;
-          p.vx = (p.vx + (dx / d) * 0.65 - (dy / d) * 0.55) * 0.96;
-          p.vy = (p.vy + (dy / d) * 0.65 + (dx / d) * 0.55) * 0.96;
-        } else {
-          const targetPlanet = orbs[p.ci % orbs.length];
-          const dx = targetPlanet.x - p.x, dy = targetPlanet.y - p.y, d = Math.hypot(dx, dy) || 1;
-          p.vx = (p.vx + (dx / d) * 0.09 - (dy / d) * 0.14) * 0.97;
-          p.vy = (p.vy + (dy / d) * 0.09 + (dx / d) * 0.14) * 0.97;
-        }
-        p.x += p.vx;
-        p.y += p.vy;
-        ctx.fillStyle = heart && p.ci === 0 ? '#ff6b81' : pal[p.ci];
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 2.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      for (let i = 0; i < orbs.length; i++) {
-        const o = orbs[i];
-        o.phase += 0.04;
-        o.vx += Math.cos(o.phase) * 0.015;
-        o.vy += Math.sin(o.phase * 1.3) * 0.015;
-
-        for (let j = i + 1; j < orbs.length; j++) {
-          const other = orbs[j];
-          const dx = other.x - o.x, dy = other.y - o.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          if (dist < 140) {
-            const push = (140 - dist) * 0.0009;
-            o.vx -= (dx / dist) * push;
-            o.vy -= (dy / dist) * push;
-            other.vx += (dx / dist) * push;
-            other.vy += (dy / dist) * push;
-          }
-        }
-
-        o.x += o.vx;
-        o.y += o.vy;
-        if (o.x < 40) { o.x = 40; o.vx = Math.abs(o.vx); }
-        if (o.x > w - 40) { o.x = w - 40; o.vx = -Math.abs(o.vx); }
-        if (o.y < 95) { o.y = 95; o.vy = Math.abs(o.vy); }
-        if (o.y > h - 85) { o.y = h - 85; o.vy = -Math.abs(o.vy); }
-
-        let hits = 0;
-        for (let k = 0; k < pts.length; k += 2) {
-          if (Math.hypot(pts[k].x - o.x, pts[k].y - o.y) < o.r + 14) hits++;
-        }
-        if (hits) o.hp -= hits * 2.2;
-
-        const rad = o.r + Math.sin(frame * 0.08 + o.phase) * 2;
-        ctx.strokeStyle = o.color;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, rad, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = o.color;
-        ctx.globalAlpha = 0.22;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, rad * (o.hp / 100), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-
-        if (o.hp <= 0) {
-          orbs[i] = makePlanet(i + level);
-          collected++;
-          score += 100;
-          beep(520, 0.12);
-          if (score > record) {
-            record = score;
-            try { localStorage.setItem('mw_record', record); } catch (_) {}
-          }
-          if (collected >= target) {
-            collected = 0;
-            level++;
-            target += 4;
-            beep(780, 0.25);
-          }
-          document.getElementById('sc').textContent = score;
-          document.getElementById('rec').textContent = record;
-          document.getElementById('lvl').textContent = level;
-          document.getElementById('cnt').textContent = `${collected}/${target}`;
-        }
-      }
-
-      rafId = requestAnimationFrame(loop);
-    }
-
-    function startLoop() {
-      if (running) return;
-      running = true;
-      rafId = requestAnimationFrame(loop);
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        cancelAnimationFrame(rafId);
-        running = false;
-      } else {
-        startLoop();
-      }
+    c.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try { c.setPointerCapture(e.pointerId); } catch (_) {}
+      down(e.clientX, e.clientY);
+    }, { passive: false });
+    c.addEventListener('pointermove', e => {
+      if (!ptr.down) return;
+      move(e.clientX, e.clientY);
     });
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
 
-    startLoop();
+    c.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      if (t) down(t.clientX, t.clientY);
+    }, { passive: true });
+    c.addEventListener('touchmove', e => {
+      const t = e.touches[0];
+      if (t && ptr.down) move(t.clientX, t.clientY);
+    }, { passive: true });
+    window.addEventListener('touchend', up);
+    window.addEventListener('touchcancel', up);
+
+    let frame = 0, lastFpsTime = performance.now(), fpsFrames = 0, fps = 60;
+
+    function loop(now) {
+      try {
+        frame++;
+        fpsFrames++;
+        if (now - lastFpsTime >= 1000) {
+          fps = Math.round((fpsFrames * 1000) / (now - lastFpsTime));
+          fpsFrames = 0;
+          lastFpsTime = now;
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(7, 9, 18, 0.25)';
+        ctx.fillRect(0, 0, w, h);
+
+        if (ptr.down) hold++;
+        const heart = manualHeart || (ptr.down && hold > 35);
+        hb.classList.toggle('on', heart);
+
+        const pal = palettes[theme];
+        const s = Math.min(w, h) / 96;
+        const cx = ptr.down ? ptr.x : w / 2;
+        const cy = ptr.down ? ptr.y : h / 2;
+
+        if (ptr.down) {
+          ctx.strokeStyle = heart ? '#ff6b81' : 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ptr.x, ptr.y, heart ? 28 : 18, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        for (const p of pts) {
+          if (heart) {
+            const beat = 1 + Math.sin(frame * 0.12) * 0.06;
+            const tx = cx + p.hx * s * beat;
+            const ty = cy + p.hy * s * beat;
+            p.vx = (p.vx + (tx - p.x) * 0.065) * 0.82;
+            p.vy = (p.vy + (ty - p.y) * 0.065) * 0.82;
+          } else if (ptr.down) {
+            const dx = ptr.x - p.x, dy = ptr.y - p.y, d = Math.hypot(dx, dy) || 1;
+            p.vx = (p.vx + (dx / d) * 0.7 - (dy / d) * 0.6) * 0.96;
+            p.vy = (p.vy + (dy / d) * 0.7 + (dx / d) * 0.6) * 0.96;
+          } else {
+            const targetPlanet = orbs[p.ci % orbs.length];
+            const dx = targetPlanet.x - p.x, dy = targetPlanet.y - p.y, d = Math.hypot(dx, dy) || 1;
+            p.vx = (p.vx + (dx / d) * 0.1 - (dy / d) * 0.15) * 0.97;
+            p.vy = (p.vy + (dy / d) * 0.1 + (dx / d) * 0.15) * 0.97;
+          }
+          p.x += p.vx;
+          p.y += p.vy;
+          ctx.fillStyle = heart && p.ci === 0 ? '#ff6b81' : pal[p.ci];
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (let i = 0; i < orbs.length; i++) {
+          const o = orbs[i];
+          o.phase += 0.04;
+          o.vx += Math.cos(o.phase) * 0.015;
+          o.vy += Math.sin(o.phase * 1.3) * 0.015;
+
+          for (let j = i + 1; j < orbs.length; j++) {
+            const other = orbs[j];
+            const dx = other.x - o.x, dy = other.y - o.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            if (dist < 140) {
+              const push = (140 - dist) * 0.0009;
+              o.vx -= (dx / dist) * push;
+              o.vy -= (dy / dist) * push;
+              other.vx += (dx / dist) * push;
+              other.vy += (dy / dist) * push;
+            }
+          }
+
+          o.x += o.vx;
+          o.y += o.vy;
+          if (o.x < 40) { o.x = 40; o.vx = Math.abs(o.vx); }
+          if (o.x > w - 40) { o.x = w - 40; o.vx = -Math.abs(o.vx); }
+          if (o.y < 95) { o.y = 95; o.vy = Math.abs(o.vy); }
+          if (o.y > h - 85) { o.y = h - 85; o.vy = -Math.abs(o.vy); }
+
+          let hits = 0;
+          for (let k = 0; k < pts.length; k += 2) {
+            if (Math.hypot(pts[k].x - o.x, pts[k].y - o.y) < o.r + 14) hits++;
+          }
+          if (hits) o.hp -= hits * 2.2;
+
+          const rad = o.r + Math.sin(frame * 0.08 + o.phase) * 2;
+          ctx.strokeStyle = o.color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, rad, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = o.color;
+          ctx.globalAlpha = 0.24;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, rad * Math.max(0, o.hp / 100), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          if (o.hp <= 0) {
+            orbs[i] = makePlanet(i + level);
+            collected++;
+            score += 100;
+            beep(520, 0.12);
+            if (score > record) {
+              record = score;
+              try { localStorage.setItem('mw_record', record); } catch (_) {}
+            }
+            if (collected >= target) {
+              collected = 0;
+              level++;
+              target += 4;
+              beep(780, 0.25);
+            }
+            document.getElementById('sc').textContent = score;
+            document.getElementById('rec').textContent = record;
+            document.getElementById('lvl').textContent = level;
+            document.getElementById('cnt').textContent = `${collected}/${target}`;
+          }
+        }
+
+        dbg.textContent = `${fps} FPS · ${w}×${h} · ${ptr.down ? 'touch' : 'idle'}`;
+      } catch (err) {
+        dbg.textContent = 'ERR: ' + (err && err.message ? err.message : err);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
