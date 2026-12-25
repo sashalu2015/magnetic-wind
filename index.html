@@ -36,16 +36,21 @@
     .record { font-size: 11px; color: #9aa7c7; margin-top: 4px; }
     .hud-bottom {
       position: fixed; bottom: 18px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; gap: 8px;
+      display: flex; justify-content: space-between; gap: 6px;
       z-index: 10;
     }
     button {
       flex: 1; background: rgba(15, 20, 35, 0.85);
       color: #e6ecff; border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 12px; padding: 12px 8px; font-size: 13px; font-weight: 600;
-      cursor: pointer;
+      border-radius: 12px; padding: 11px 4px; font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
     }
     button.active { border-color: #ffd27d; color: #ffd27d; }
+    button.heart-active {
+      border-color: #ff6b81;
+      color: #ff6b81;
+      box-shadow: 0 0 12px rgba(255, 107, 129, 0.35);
+    }
     .hint {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
       color: rgba(255,255,255,0.35); font-size: 15px; pointer-events: none;
@@ -76,6 +81,7 @@
     <button id="themeLava" class="active" onclick="setTheme('lava')">🔥 Лава</button>
     <button id="themeNeon" onclick="setTheme('neon')">✨ Неон</button>
     <button id="themeCosmos" onclick="setTheme('cosmos')">🌌 Космос</button>
+    <button id="heartBtn" onclick="toggleHeart()">❤️ Серце</button>
     <button id="soundBtn" onclick="toggleSound()">🔊 Звук</button>
   </div>
 
@@ -88,6 +94,7 @@
     const recordEl = document.getElementById('record');
     const hintEl = document.getElementById('hint');
     const soundBtn = document.getElementById('soundBtn');
+    const heartBtn = document.getElementById('heartBtn');
 
     let w = canvas.width = window.innerWidth;
     let h = canvas.height = window.innerHeight;
@@ -102,12 +109,27 @@
       cosmos: ['#74b9ff', '#fdcb6e', '#ffffff', '#81ecec']
     };
     let currentTheme = 'lava';
+    let heartMode = false;
+
     function setTheme(t) {
       currentTheme = t;
-      document.querySelectorAll('.hud-bottom button').forEach(b => b.classList.remove('active'));
+      ['themeLava', 'themeNeon', 'themeCosmos'].forEach(id => {
+        document.getElementById(id).classList.remove('active');
+      });
       if (t === 'lava') document.getElementById('themeLava').classList.add('active');
       if (t === 'neon') document.getElementById('themeNeon').classList.add('active');
       if (t === 'cosmos') document.getElementById('themeCosmos').classList.add('active');
+    }
+
+    function toggleHeart() {
+      heartMode = !heartMode;
+      heartBtn.classList.toggle('heart-active', heartMode);
+      hintEl.style.opacity = '0';
+      if (heartMode) {
+        playTone(330, 0.12, 0.05);
+        setTimeout(() => playTone(440, 0.16, 0.05), 80);
+        if (navigator.vibrate) navigator.vibrate([20, 30, 20]);
+      }
     }
 
     let score = 0;
@@ -145,13 +167,20 @@
     const COUNT = 260;
     const particles = [];
     for (let i = 0; i < COUNT; i++) {
+      // Кожній зірці заздалегідь задаємо свою точку на контурі серця
+      const t = (i / COUNT) * Math.PI * 2;
+      const hx = 16 * Math.pow(Math.sin(t), 3);
+      const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
       particles.push({
         x: Math.random() * w,
         y: Math.random() * h,
         vx: (Math.random() - 0.5) * 1.2,
         vy: (Math.random() - 0.5) * 1.2,
         size: 1.5 + Math.random() * 2.5,
-        colorIdx: Math.floor(Math.random() * 4)
+        colorIdx: Math.floor(Math.random() * 4),
+        hx,
+        hy,
+        layer: 0.72 + Math.random() * 0.35 // легкий об'єм всередині контуру
       });
     }
 
@@ -246,27 +275,43 @@
       }
       comboEl.textContent = `x${combo.toFixed(1)}`;
 
+      const baseScale = Math.min(w, h) / 48;
+      const beat = 1 + Math.sin(frame * (pointer.active ? 0.14 : 0.05)) * (pointer.active ? 0.1 : 0.05);
+      const centerX = pointer.active ? pointer.x : w / 2;
+      const centerY = pointer.active ? pointer.y : h / 2;
+
       for (const p of particles) {
-        if (pointer.active) {
-          const dx = pointer.x - p.x;
-          const dy = pointer.y - p.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          const pull = Math.min(1.6, 180 / (dist + 25));
-          p.vx += (dx / dist) * pull * 0.45 - (dy / dist) * pull * 0.55;
-          p.vy += (dy / dist) * pull * 0.45 + (dx / dist) * pull * 0.55;
+        if (heartMode) {
+          const tx = centerX + p.hx * baseScale * p.layer * beat;
+          const ty = centerY + p.hy * baseScale * p.layer * beat;
+          p.vx += (tx - p.x) * 0.05;
+          p.vy += (ty - p.y) * 0.05;
+          p.vx *= 0.82;
+          p.vy *= 0.82;
+        } else {
+          if (pointer.active) {
+            const dx = pointer.x - p.x;
+            const dy = pointer.y - p.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const pull = Math.min(1.6, 180 / (dist + 25));
+            p.vx += (dx / dist) * pull * 0.45 - (dy / dist) * pull * 0.55;
+            p.vy += (dy / dist) * pull * 0.45 + (dx / dist) * pull * 0.55;
+          }
+          p.vx *= 0.96;
+          p.vy *= 0.96;
         }
 
-        p.vx *= 0.96;
-        p.vy *= 0.96;
         p.x += p.vx;
         p.y += p.vy;
 
-        if (p.x < 0) { p.x = 0; p.vx *= -0.7; }
-        if (p.x > w) { p.x = w; p.vx *= -0.7; }
-        if (p.y < 0) { p.y = 0; p.vy *= -0.7; }
-        if (p.y > h) { p.y = h; p.vy *= -0.7; }
+        if (!heartMode) {
+          if (p.x < 0) { p.x = 0; p.vx *= -0.7; }
+          if (p.x > w) { p.x = w; p.vx *= -0.7; }
+          if (p.y < 0) { p.y = 0; p.vy *= -0.7; }
+          if (p.y > h) { p.y = h; p.vy *= -0.7; }
+        }
 
-        ctx.fillStyle = palette[p.colorIdx];
+        ctx.fillStyle = heartMode && p.colorIdx === 0 ? '#ff6b81' : palette[p.colorIdx];
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
