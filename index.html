@@ -108,8 +108,60 @@
       neon: ['#00d2d3', '#a29bfe', '#ff6b81', '#7ef9ff'],
       cosmos: ['#74b9ff', '#fdcb6e', '#ffffff', '#81ecec']
     };
+    const themeChords = {
+      lava: [110, 164.81, 220],     // Am (теплий)
+      neon: [130.81, 196, 246.94],  // Cmaj7 (космічний)
+      cosmos: [98, 146.83, 196]     // G (глибокий)
+    };
     let currentTheme = 'lava';
     let heartMode = false;
+
+    let score = 0;
+    let crystals = parseInt(localStorage.getItem('mw_crystals') || '0', 10);
+    let record = parseInt(localStorage.getItem('mw_record') || '0', 10);
+    let combo = 1.0;
+    let holdTime = 0;
+    let soundOn = true;
+    let audioCtx = null;
+    let ambientGain = null;
+    let ambientOscs = [];
+
+    crystalsEl.textContent = crystals;
+    recordEl.textContent = record;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        ambientGain = audioCtx.createGain();
+        ambientGain.gain.value = soundOn ? 0.035 : 0;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 420;
+
+        ambientGain.connect(filter);
+        filter.connect(audioCtx.destination);
+
+        const freqs = themeChords[currentTheme];
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.value = f;
+          osc.connect(ambientGain);
+          osc.start();
+          ambientOscs.push(osc);
+        });
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function updateAmbientChord() {
+      if (!audioCtx || ambientOscs.length === 0) return;
+      const freqs = themeChords[currentTheme];
+      ambientOscs.forEach((osc, idx) => {
+        osc.frequency.setTargetAtTime(freqs[idx], audioCtx.currentTime, 0.4);
+      });
+    }
 
     function setTheme(t) {
       currentTheme = t;
@@ -119,6 +171,7 @@
       if (t === 'lava') document.getElementById('themeLava').classList.add('active');
       if (t === 'neon') document.getElementById('themeNeon').classList.add('active');
       if (t === 'cosmos') document.getElementById('themeCosmos').classList.add('active');
+      updateAmbientChord();
     }
 
     function toggleHeart() {
@@ -132,26 +185,19 @@
       }
     }
 
-    let score = 0;
-    let crystals = parseInt(localStorage.getItem('mw_crystals') || '0', 10);
-    let record = parseInt(localStorage.getItem('mw_record') || '0', 10);
-    let combo = 1.0;
-    let holdTime = 0;
-    let soundOn = true;
-    let audioCtx = null;
-
-    crystalsEl.textContent = crystals;
-    recordEl.textContent = record;
-
     function toggleSound() {
       soundOn = !soundOn;
       soundBtn.textContent = soundOn ? '🔊 Звук' : '🔇 Тиша';
+      if (ambientGain && audioCtx) {
+        ambientGain.gain.setTargetAtTime(soundOn ? 0.035 : 0, audioCtx.currentTime, 0.15);
+      } else if (soundOn) {
+        initAudio();
+      }
     }
 
     function playTone(freq, duration = 0.08, vol = 0.04) {
       if (!soundOn) return;
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      initAudio();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
@@ -167,7 +213,6 @@
     const COUNT = 260;
     const particles = [];
     for (let i = 0; i < COUNT; i++) {
-      // Кожній зірці заздалегідь задаємо свою точку на контурі серця
       const t = (i / COUNT) * Math.PI * 2;
       const hx = 16 * Math.pow(Math.sin(t), 3);
       const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
@@ -180,7 +225,7 @@
         colorIdx: Math.floor(Math.random() * 4),
         hx,
         hy,
-        layer: 0.72 + Math.random() * 0.35 // легкий об'єм всередині контуру
+        layer: 0.72 + Math.random() * 0.35
       });
     }
 
@@ -202,6 +247,7 @@
     }
 
     function startInteraction(x, y) {
+      if (soundOn) initAudio();
       pointer.active = true;
       pointer.x = x;
       pointer.y = y;
