@@ -88,7 +88,7 @@
 </head>
 <body>
   <canvas id="game"></canvas>
-  <audio id="bgMusic" src="./%D0%A5%D1%82%D0%BE%20%D1%82%D0%B8%20%D1%82%D0%B0%D0%BA%D0%B0.mp3" loop preload="metadata"></audio>
+  <audio id="bgMusic" src="./%D0%A5%D1%82%D0%BE%20%D1%82%D0%B8%20%D1%82%D0%B0%D0%BA%D0%B0.mp3" loop preload="none"></audio>
 
   <div class="hud-top">
     <div class="card">
@@ -111,7 +111,7 @@
     </div>
   </div>
 
-  <div class="hint" id="hint">Збирай сяючі сфери потоком зірок ✨</div>
+  <div class="hint" id="hint">Зорі збираються в серце — веди ним по сферах ✨</div>
 
   <div class="modal" id="modal">
     <div class="modal-box">
@@ -126,4 +126,17 @@
     <button id="themeLava" class="active" onclick="setTheme('lava')">🔥 Лава</button>
     <button id="themeNeon" onclick="setTheme('neon')">✨ Неон</button>
     <button id="themeCosmos" onclick="setTheme('cosmos')">🌌 Космос</button>
-    <button id="
+    <button id="heartBtn" class="heart-active" onclick="toggleHeart()">❤️ Серце</button>
+    <button id="soundBtn" onclick="toggleSound()">🔊 Звук</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const bgMusic = document.getElementById('bgMusic');
+    const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo');
+    const recordEl = document.getElementById('record');
+    const levelTitleEl = document.getElementById('levelTitle');
+    const levelCountEl = document.getElementById('levelCount');
+    const progressFillEl = document.getElementBy
