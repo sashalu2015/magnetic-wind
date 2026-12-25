@@ -4,84 +4,137 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Магнітний Вітер</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#070912" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
-    body, html {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #070912;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #fff;
-    }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070912; color: #fff; font-family: sans-serif; }
     canvas { display: block; width: 100%; height: 100%; }
-    .hud-top {
-      position: fixed; top: 14px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 10px; pointer-events: none; z-index: 10;
+    .hud { position: fixed; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; z-index: 10; }
+    .box { background: rgba(15, 20, 35, 0.8); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 10px 14px; }
+    .bar { position: fixed; bottom: 16px; left: 14px; right: 14px; display: flex; gap: 6px; z-index: 10; }
+    button { flex: 1; background: rgba(15,20,35,0.9); color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 10px 4px; font-size: 12px; }
+    button.on { border-color: #ff6b81; color: #ff6b81; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div class="box">Бали: <strong id="sc">0</strong> · Рекорд: <strong id="rec">0</strong></div>
+    <div class="box">Рівень <strong id="lvl">1</strong>: <strong id="cnt">0/12</strong></div>
+  </div>
+  <div class="bar">
+    <button onclick="theme='lava'">🔥 Лава</button>
+    <button onclick="theme='neon'">✨ Неон</button>
+    <button onclick="theme='cosmos'">🌌 Космос</button>
+    <button id="hb" onclick="toggleHeart()">❤️ Серце</button>
+    <button id="sb" onclick="toggleAudio()">🔊 Звук</button>
+  </div>
+  <script>
+    const c = document.getElementById('c'), ctx = c.getContext('2d');
+    let w = c.width = innerWidth, h = c.height = innerHeight;
+    addEventListener('resize', () => { w = c.width = innerWidth; h = c.height = innerHeight; });
+
+    const palettes = {
+      lava: ['#ffbe76', '#ff7979', '#ffd32a', '#ffeaa7'],
+      neon: ['#00d2d3', '#a29bfe', '#ff6b81', '#7ef9ff'],
+      cosmos: ['#74b9ff', '#fdcb6e', '#ffffff', '#81ecec']
+    };
+    let theme = 'lava', manualHeart = false, hold = 0, soundOn = true, audioCtx = null;
+    let score = 0, record = 0, level = 1, collected = 0, target = 12;
+    try { record = parseInt(localStorage.getItem('mw_record') || '0', 10) || 0; } catch (_) {}
+    document.getElementById('rec').textContent = record;
+
+    function initAudio() {
+      if (!soundOn) return;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     }
-    .card {
-      background: rgba(15, 20, 35, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(8px);
-      border-radius: 14px; padding: 10px 14px;
+    function beep(f, d = 0.08, v = 0.05) {
+      if (!soundOn) return;
+      initAudio();
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = f; g.gain.value = v;
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + d);
     }
-    .level-card { flex: 1; max-width: 240px; }
-    .label { font-size: 10px; letter-spacing: 1px; color: #9aa7c7; text-transform: uppercase; }
-    .score { font-size: 22px; font-weight: 700; color: #ffd27d; line-height: 1.1; }
-    .combo { font-size: 13px; color: #ff9f43; font-weight: 700; margin-left: 6px; }
-    .record { font-size: 11px; color: #9aa7c7; margin-top: 4px; }
-    .level-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .level-title { font-size: 14px; font-weight: 700; color: #7ce8ff; }
-    .level-count { font-size: 12px; color: #e6ecff; font-weight: 600; }
-    .progress-bg {
-      width: 100%; height: 7px; background: rgba(255,255,255,0.12);
-      border-radius: 99px; overflow: hidden;
+    function toggleHeart() { manualHeart = !manualHeart; document.getElementById('hb').classList.toggle('on', manualHeart); }
+    function toggleAudio() {
+      soundOn = !soundOn;
+      document.getElementById('sb').textContent = soundOn ? '🔊 Звук' : '🔇 Тиша';
+      if (soundOn) beep(440, 0.12);
     }
-    .progress-fill {
-      height: 100%; width: 0%; background: linear-gradient(90deg, #00d2d3, #ffd27d);
-      transition: width 0.25s ease;
+
+    const pts = Array.from({ length: 240 }, (_, i) => {
+      const t = (i / 240) * Math.PI * 2;
+      return {
+        x: Math.random() * w, y: Math.random() * h, vx: 0, vy: 0,
+        hx: 16 * Math.pow(Math.sin(t), 3),
+        hy: -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)),
+        ci: i % 4
+      };
+    });
+
+    const ptr = { x: w/2, y: h/2, down: false };
+    const orbs = Array.from({ length: 3 }, () => ({ x: 80 + Math.random()*(w-160), y: 120 + Math.random()*(h-220), r: 18, hp: 100 }));
+
+    function down(x, y) { initAudio(); ptr.down = true; ptr.x = x; ptr.y = y; hold = 0; }
+    function move(x, y) { if (ptr.down) { ptr.x = x; ptr.y = y; } }
+    function up() { ptr.down = false; hold = 0; }
+
+    c.addEventListener('pointerdown', e => down(e.clientX, e.clientY));
+    c.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+    addEventListener('pointerup', up);
+
+    let frame = 0;
+    function loop() {
+      frame++;
+      ctx.fillStyle = 'rgba(7,9,18,0.25)';
+      ctx.fillRect(0, 0, w, h);
+      if (ptr.down) hold++;
+      const heart = manualHeart || (ptr.down && hold > 35);
+      const pal = palettes[theme];
+      const s = Math.min(w, h) / 48;
+
+      for (const p of pts) {
+        if (heart) {
+          const tx = ptr.x + p.hx * s, ty = ptr.y + p.hy * s;
+          p.vx = (p.vx + (tx - p.x) * 0.05) * 0.82;
+          p.vy = (p.vy + (ty - p.y) * 0.05) * 0.82;
+        } else if (ptr.down) {
+          const dx = ptr.x - p.x, dy = ptr.y - p.y, d = Math.hypot(dx, dy) || 1;
+          p.vx = (p.vx + (dx/d)*0.6 - (dy/d)*0.5) * 0.96;
+          p.vy = (p.vy + (dy/d)*0.6 + (dx/d)*0.5) * 0.96;
+        } else {
+          p.vx *= 0.96; p.vy *= 0.96;
+        }
+        p.x += p.vx; p.y += p.vy;
+        ctx.fillStyle = heart && p.ci === 0 ? '#ff6b81' : pal[p.ci];
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+
+      for (const o of orbs) {
+        let hits = 0;
+        for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i].x - o.x, pts[i].y - o.y) < o.r + 14) hits++;
+        if (hits) o.hp -= hits * 2.5;
+        ctx.strokeStyle = '#7ce8ff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r + Math.sin(frame*0.08)*2, 0, Math.PI*2); ctx.stroke();
+        if (o.hp <= 0) {
+          o.hp = 100; o.x = 70 + Math.random()*(w-140); o.y = 120 + Math.random()*(h-220);
+          collected++; score += 100; beep(520, 0.12);
+          if (score > record) { record = score; try { localStorage.setItem('mw_record', record); } catch (_) {} }
+          if (collected >= target) { collected = 0; level++; target += 4; beep(780, 0.25); }
+          document.getElementById('sc').textContent = score;
+          document.getElementById('rec').textContent = record;
+          document.getElementById('lvl').textContent = level;
+          document.getElementById('cnt').textContent = `${collected}/${target}`;
+        }
+      }
+      requestAnimationFrame(loop);
     }
-    .hud-bottom {
-      position: fixed; bottom: 18px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; gap: 6px;
-      z-index: 10;
-    }
-    button {
-      flex: 1; background: rgba(15, 20, 35, 0.88);
-      color: #e6ecff; border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 12px; padding: 11px 4px; font-size: 12px; font-weight: 600;
-      cursor: pointer; white-space: nowrap;
-    }
-    button.active { border-color: #ffd27d; color: #ffd27d; }
-    button.heart-active {
-      border-color: #ff6b81; color: #ff6b81;
-      box-shadow: 0 0 12px rgba(255, 107, 129, 0.35);
-    }
-    .hint {
-      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      color: rgba(255,255,255,0.45); font-size: 15px; pointer-events: none;
-      transition: opacity 0.4s ease; text-align: center; padding: 0 20px;
-    }
-    .err-banner {
-      position: fixed; top: 96px; left: 14px; right: 14px;
-      background: rgba(120, 20, 35, 0.9); border: 1px solid #ff6b81;
-      border-radius: 12px; padding: 8px 12px; font-size: 12px;
-      display: none; z-index: 40;
-    }
-    .modal {
-      position: fixed; inset: 0; background: rgba(5, 7, 15, 0.78);
-      backdrop-filter: blur(8px); display: none;
-      align-items: center; justify-content: center; z-index: 30; padding: 20px;
-    }
-    .modal.show { display: flex; }
-    .modal-box {
-      background: #101628; border: 1px solid rgba(255, 210, 125, 0.35);
-      border-radius: 20px; padding: 26px 22px; text-align: center;
-      max-width: 340px; width: 100%; box-shadow: 0 12px 40px rgba(0,0,0,0.6);
-    }
-    .modal-emoji { font-size: 46px; margin-bottom: 8px; }
-    .modal-title { font-size: 22px; font-weight: 800; color: #ffd27d; margin-bottom: 8px; }
-    .modal-text { font-size: 14px; color: #c4d0ec; line-height: 1.45; margin-bottom: 20px; }
+    loop();
+  </script>
+</body>
+</html>
